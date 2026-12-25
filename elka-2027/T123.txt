@@ -1,0 +1,38 @@
+<!-- Умосфера · Кураж 2027. Вставить блок целиком в «Контент» блока T123. -->
+<div class="um-elka-2027" style="width:100%;max-width:1550px;margin:0 auto;background:#060e22;">
+  <iframe title="Кураж 2027. Семь огней Умосферы" src="https://olgazos.github.io/test/elka-2027/" width="100%" height="650"
+    style="display:block;width:100%;max-width:100%;border:0;margin:0;padding:0;background:#060e22"
+    allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>
+  <div style="text-align:center;padding:8px 10px 12px;font:16px/1.35 Arial,sans-serif">
+    <a href="https://olgazos.github.io/test/elka-2027/" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:8px;color:#a2f9ff;background:transparent;text-decoration:underline;text-underline-offset:4px">Открыть игру отдельно</a>
+  </div>
+</div>
+<script>
+(function(){
+  function init(){
+    document.querySelectorAll('.um-elka-2027').forEach(function(block){
+      if(block.dataset.elkaReady) return;
+      var frame=block.querySelector('iframe');
+      if(!frame) return;
+      block.dataset.elkaReady='1';
+      function fit(){
+        var w=frame.clientWidth;
+        if(!w) return;
+        var h=w<510 ? Math.max(530, w*842/760+176) :
+              w<936 ? Math.max(600, w*941/1671+118) :
+              w*941/1671+70;
+        var target=Math.ceil(h)+'px';
+        if(frame.style.height!==target) frame.style.height=target;
+      }
+      fit();
+      if('ResizeObserver' in window){
+        var ro=new ResizeObserver(fit);
+        ro.observe(block);
+      } else window.addEventListener('resize',fit);
+      frame.addEventListener('load',fit);
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);
+  else init();
+})();
+</script>
