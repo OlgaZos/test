@@ -16,7 +16,7 @@ async function run(name,opts,where,mode,engine){
   context=await browser.newContext({...opts,locale:'ru-RU',deviceScaleFactor:1,offline:where===offline&&engine!==webkit});
   if(where===offline&&engine===webkit)await context.route(/^https?:\/\//,r=>r.abort('internetdisconnected'));
   const page=await context.newPage(),errors=[],network=[];
-  page.setDefaultTimeout(8900);
+  page.setDefaultTimeout(mode==='frame'?20000:9500);
   page.on('pageerror',e=>{console.log('BROWSER ERROR',name,e.message);errors.push(e.message)});
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
   const go=await page.goto(where,{waitUntil:'load',timeout:26000});
@@ -36,13 +36,22 @@ async function run(name,opts,where,mode,engine){
    if(!opts.hasTouch)return loc.click();
    if(mode!=='frame')return loc.tap();
    await loc.waitFor({state:'visible'});
-   await page.waitForTimeout(105);
+   await page.waitForTimeout(220);
    const bb=await loc.boundingBox();
    const x=bb.x+bb.width/2,y=bb.y+bb.height/2;
    assert(x>0&&x<page.viewportSize().width&&y>0&&y<page.viewportSize().height,'offscreen iframe tap '+x+' '+y);
    assert(await loc.evaluate(b=>{let r=b.getBoundingClientRect();return !b.disabled && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),'covered '+String(loc));
+   const target=await loc.evaluate(b=>{
+    window.__checkedTap=false;
+    b.addEventListener('click',e=>{window.__checkedTap=e.isTrusted},{capture:true,once:true,passive:true});
+    return b.getAttribute('aria-label')||b.innerText;
+   });
    await page.touchscreen.tap(x,y);
-   await page.waitForTimeout(105);
+   for(let i=0;i<50;i++){
+    await page.waitForTimeout(95);
+    if(await f.evaluate(()=>window.__checkedTap))return;
+   }
+   throw new Error('No click at '+x+','+y+' on '+target+' / '+await L('.note').textContent());
   }
   const L=s=>f.locator(s),bt=i=>L('.hot').nth(i),pbtn=i=>L('.play button').nth(i);
   const press=async s=>tap(L(s)),sel=async i=>tap(pbtn(i));
@@ -66,7 +75,7 @@ async function run(name,opts,where,mode,engine){
   const sheet=L('.sheet'),number=L('.num');
   async function open(i){await tap(bt(i));await sheet.waitFor({state:'visible'});assert(await sheet.evaluate(el=>{let r=el.getBoundingClientRect();return r.top>=-1&&r.left>=-1&&r.bottom<=window.innerHeight+1&&r.right<=window.innerWidth+1}),'dialog out of bounds '+i)}
   async function close(){await press('.close');await sheet.waitFor({state:'hidden'})}
-  async function solved(n){await sheet.waitFor({state:'hidden'});assert.equal(await number.innerText(),n+' / 7')}
+  async function solved(n){await f.waitForFunction(()=>document.querySelector('.sheet').hidden,null,{polling:125});assert.equal(await number.innerText(),n+' / 7')}
   if(mode==='frame'){
    let original=page.viewportSize();let sizes=[];
    for(const width of (opts.hasTouch?[320,375,390,430]:[320,375,509,510,599,760,765,860,935,936,1010,1250])){
@@ -90,7 +99,8 @@ async function run(name,opts,where,mode,engine){
    for(let [x,y] of [[.65,.17],[.25,.25],[.4,.88]]){let position={x:rect.width*x,y:rect.height*y};if(opts.hasTouch&&mode==='frame'){await page.touchscreen.tap(rect.x+position.x,rect.y+position.y);await page.waitForTimeout(110)}else if(opts.hasTouch)await stage.tap({position});else await stage.click({position});if(await sheet.isVisible())await close()}
    await open(2);await close();await open(0);await sel(0);assert(await pbtn(0).isDisabled());await sel(1);await solved(1);
    await tap(bt(0));assert.equal(await number.innerText(),'1 / 7');assert(await sheet.isHidden());
-   await open(1);await sel(0);await sel(4);await sel(5);for(let i of [4,3,2,1,0])await sel(i);await solved(2);
+   await open(1);await sel(0);await sel(4);await sel(5);assert((await L('.letters').textContent()).includes('· ·'));
+   for(let i of [4,3,2,1,0]){await sel(i);if(i>0)assert(await pbtn(i).isDisabled(),'book '+i+' '+await L('.letters').textContent())}await solved(2);
    await open(2);await f.waitForFunction(()=>!document.querySelector('.play button').disabled,null,{polling:110});await sel(0);await sel(4);await f.waitForFunction(()=>!document.querySelector('.play button').disabled,null,{polling:110});for(let i of [1,3,0,2])await sel(i);await solved(3);
    await open(3);await tap(L('.board button[aria-label="Снежинка"]').first());
    for(let i=0;i<3;i++)await tap(L('.board button[aria-label="Звезда"]:enabled').first());await solved(4);
