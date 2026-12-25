@@ -95,12 +95,19 @@ async function run(name,opts,where,mode,engine){
    await open(3);await tap(L('.board button[aria-label="Снежинка"]').first());
    for(let i=0;i<3;i++)await tap(L('.board button[aria-label="Звезда"]:enabled').first());await solved(4);
    await open(4);for(let i of [0,3,4,7,9,1,7])await sel(i);await solved(5);
-   await open(5);let solvedPairs=0;
-   for(let i=0;i<5&&solvedPairs<3;i++)if(!(await pbtn(i).isDisabled())){
-    for(let k=i+1;k<6;k++)if(!(await pbtn(k).isDisabled())){
-      await sel(i);await sel(k);
-      if(await pbtn(i).isDisabled()){solvedPairs++;break}
-      await f.waitForTimeout(760)
+   await open(5);
+   // Read the actual card state. A background iframe may defer the timer that flips a wrong pair back.
+   for(let pair=0;pair<3;pair++){
+    const choices=await L('.play button').evaluateAll(list=>list.map((b,i)=>b.disabled?-1:i).filter(i=>i>=0));
+    assert.equal(choices.length,6-2*pair);
+    const first=choices.shift();
+    for(const other of choices){
+     await sel(first);
+     await f.waitForFunction(i=>document.querySelectorAll('.play button')[i]?.classList.contains('live'),first,{polling:70});
+     await sel(other);
+     if(pair===2) break;
+     await f.waitForFunction(i=>{let b=document.querySelectorAll('.play button')[i];return b&&(b.disabled||b.textContent==='?')},first,{polling:70});
+     if(await pbtn(first).isDisabled())break;
     }
    }
    await solved(6);
