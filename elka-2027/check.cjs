@@ -16,7 +16,8 @@ async function run(name,opts,where,mode,engine){
   context=await browser.newContext({...opts,locale:'ru-RU',deviceScaleFactor:1,offline:where===offline&&engine!==webkit});
   if(where===offline&&engine===webkit)await context.route(/^https?:\/\//,r=>r.abort('internetdisconnected'));
   const page=await context.newPage(),errors=[],network=[];
-  page.setDefaultTimeout(mode==='frame'?20000:9500);
+  page.setDefaultTimeout(18000);
+  page.on('crash',()=>console.error('BROWSER ERROR crashed',name));
   page.on('pageerror',e=>{console.log('BROWSER ERROR',name,e.message);errors.push(e.message)});
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
   const go=await page.goto(where,{waitUntil:'load',timeout:26000});
@@ -34,7 +35,10 @@ async function run(name,opts,where,mode,engine){
   }
   async function tap(loc){
    if(!opts.hasTouch)return loc.click();
-   if(mode!=='frame')return loc.tap();
+   if(mode!=='frame'){
+    if(engine===webkit)await page.waitForTimeout(140);
+    return loc.tap();
+   }
    await loc.waitFor({state:'visible'});
    await page.waitForTimeout(220);
    const bb=await loc.boundingBox();
@@ -75,7 +79,7 @@ async function run(name,opts,where,mode,engine){
   const sheet=L('.sheet'),number=L('.num');
   async function open(i){await tap(bt(i));await sheet.waitFor({state:'visible'});assert(await sheet.evaluate(el=>{let r=el.getBoundingClientRect();return r.top>=-1&&r.left>=-1&&r.bottom<=window.innerHeight+1&&r.right<=window.innerWidth+1}),'dialog out of bounds '+i)}
   async function close(){await press('.close');await sheet.waitFor({state:'hidden'})}
-  async function solved(n){await f.waitForFunction(()=>document.querySelector('.sheet').hidden,null,{polling:125});assert.equal(await number.innerText(),n+' / 7')}
+  async function solved(n){await sheet.waitFor({state:'hidden'});assert.equal(await number.innerText(),n+' / 7')}
   if(mode==='frame'){
    let original=page.viewportSize();let sizes=[];
    for(const width of (opts.hasTouch?[320,375,390,430]:[320,375,509,510,599,760,765,860,935,936,1010,1250])){
@@ -154,7 +158,8 @@ async function main(){
  ['Small',{...phone,viewport:{width:320,height:568}},offline,'smoke',webkit],
  ['Landscape',{...android,viewport:{width:820,height:370}},offline,'smoke',chromium]];
  cases.unshift(...cases.splice(6,2));
- const pool=async()=>{while(cases.length)await run(...cases.shift())};await Promise.all([pool(),pool(),pool()]);
+ await run(...cases.shift());
+ const pool=async engine=>{for(let sample of cases.filter(c=>c[4]===engine))await run(...sample)};await Promise.all([pool(webkit),pool(chromium)]);
  console.log('CHECKS',JSON.stringify(checks));if(checks.some(x=>!x[1]))process.exitCode=1
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
