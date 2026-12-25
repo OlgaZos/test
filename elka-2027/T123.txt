@@ -26,7 +26,13 @@
       }
       fit();
       if('ResizeObserver' in window){
-        var ro=new ResizeObserver(fit);
+        var lastWidth=-1;
+        var ro=new ResizeObserver(function(entries){
+          var width=entries[0].contentRect.width;
+          if(width===lastWidth) return;
+          lastWidth=width;
+          window.requestAnimationFrame(fit);
+        });
         ro.observe(block);
       } else window.addEventListener('resize',fit);
       frame.addEventListener('load',fit);

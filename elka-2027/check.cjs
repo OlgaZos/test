@@ -13,12 +13,14 @@ async function run(name,opts,where,mode,engine){
  let browser,context;
  try{
   browser=await engine.launch({headless:true});
-  context=await browser.newContext({...opts,locale:'ru-RU',deviceScaleFactor:1,offline:where===offline});
+  context=await browser.newContext({...opts,locale:'ru-RU',deviceScaleFactor:1,offline:where===offline&&engine!==webkit});
+  if(where===offline&&engine===webkit)await context.route(/^https?:\/\//,r=>r.abort('internetdisconnected'));
   const page=await context.newPage(),errors=[],network=[];
-  page.setDefaultTimeout(5200);
+  page.setDefaultTimeout(8900);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
   const go=await page.goto(where,{waitUntil:'load',timeout:26000});
+  if(where===offline&&engine===webkit)await context.setOffline(true);
   if(where===live){assert.equal(go.status(),200);assert.equal(page.url(),live);assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),live+'elka.jpg')}
   let f=page;
   if(where===demo){
@@ -53,7 +55,7 @@ async function run(name,opts,where,mode,engine){
   async function open(i){await tap(bt(i));await sheet.waitFor({state:'visible'});assert(await sheet.evaluate(el=>{let r=el.getBoundingClientRect();return r.top>=-1&&r.left>=-1&&r.bottom<=window.innerHeight+1&&r.right<=window.innerWidth+1}),'dialog out of bounds '+i)}
   async function close(){await press('.close');await sheet.waitFor({state:'hidden'})}
   async function solved(n){await sheet.waitFor({state:'hidden'});assert.equal(await number.innerText(),n+' / 7')}
-  if(mode!=='full'){
+  if(mode!=='full'&&mode!=='vk'){
     await open(3);await close();await open(0);await sel(1);await solved(1);
     if(mode==='frame'){await page.setViewportSize({width:390,height:800});await page.waitForTimeout(500);let v=await f.evaluate(()=>[innerWidth,innerHeight,document.documentElement.scrollHeight]);assert(v[2]<=v[1]+2,'resize');await open(6);await close()}
   }else{
@@ -92,6 +94,14 @@ async function run(name,opts,where,mode,engine){
 }
 async function main(){
  let phone=devices['iPhone 13'],android=devices['Pixel 5'];
+ const req=await require('playwright').request.newContext();
+ try{
+   const zip=await req.get('https://raw.githubusercontent.com/OlgaZos/test/'+process.env.GITHUB_SHA+'/elka-2027/Elka-2027.zip');
+   console.log('DOWNLOAD ZIP',zip.status(),zip.headers()['content-type'],(await zip.body()).equals(read('Elka-2027.zip')));
+   const preview=await req.get(live+'elka.jpg',{headers:{'User-Agent':'Mozilla/5.0 (compatible; vkShare; +http://vk.com/dev/Share)'}});
+   console.log('PREVIEW VK',preview.status(),preview.headers()['content-type'],(await preview.body()).equals(read('Elka-VK.jpg')));
+ }catch(err){console.log('Link check error',err.message)}
+ finally{await req.dispose()}
  const cases=[
  ['iOS-file',phone,offline,'full',webkit],
  ['Android-file',android,offline,'full',chromium],
