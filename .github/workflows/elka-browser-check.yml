@@ -1,0 +1,36 @@
+name: Elka 2027 mobile and offline checks
+on:
+  push:
+    branches: ["elka-2027-prototype"]
+    paths:
+      - ".github/workflows/elka-browser-check.yml"
+      - "elka-2027/**"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: elka-2027
+      - name: Check files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          p = Path("elka-2027")
+          with ZipFile(p / "Elka-2027.zip") as z:
+              assert z.testzip() is None
+              assert len(z.namelist()) == 4
+              for name in z.namelist():
+                  assert z.read(name) == (p / name).read_bytes()
+                  print("OK", name)
+          PY
+      - name: Prepare browser tests
+        run: npm install --no-audit --no-fund --ignore-scripts --prefix ./elka-2027 playwright@1.56.1
+      - name: Test the original game, standalone file and embed
+        run: node elka-2027/check.cjs
